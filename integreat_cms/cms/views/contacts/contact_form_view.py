@@ -172,6 +172,9 @@ class ContactFormView(TemplateView, ContactContextMixin):
         if not contact_form.is_valid():
             contact_form.add_error_messages(request)
         else:
+            # The signal handler attributes content that is updated because of this
+            # contact to the user who saved it
+            contact_form.instance._saved_by = request.user
             contact_form.save()
             if not contact_instance:
                 messages.success(

@@ -356,3 +356,55 @@ def test_phone_number_conversion(
         form.is_valid()  # this is not an assert, because it would fail. calling is_valid() is required to populate cleaned_data.
         cleaned = form.clean()
         assert cleaned["phone_number"] == "+49 123456789"
+
+
+@pytest.mark.django_db
+def test_editing_a_contact_attributes_the_updated_content_to_the_editor(
+    load_test_data: None,
+    login_role_user: tuple[Client, str],
+    settings: Settings,
+) -> None:
+    """
+    Test that content which is updated because a contact changed is attributed to the user
+    who saved the contact, not to the user who edited the content last
+
+    :param load_test_data: The fixture providing the test data (see :meth:`~tests.conftest.load_test_data`)
+    :param login_role_user: The fixture providing the http client and the current role (see :meth:`~tests.conftest.login_role_user`)
+    :param settings: The fixture providing the django settings
+    """
+    client, role = login_role_user
+    settings.LANGUAGE_CODE = "en"
+
+    region = Region.objects.filter(slug=REGION_SLUG).first()
+    # This contact is referenced in a page translation of the test data
+    contact = Contact.objects.get(place__region=region, name="referred to in a page")
+    page_translation = contact.referring_objects[0]
+    old_creator = User.objects.get(username="root")
+    assert page_translation.creator == old_creator
+    new_content = "Updated area of responsibility"
+
+    edit_contact = reverse(
+        "edit_contact",
+        kwargs={
+            "region_slug": REGION_SLUG,
+            "contact_id": contact.id,
+        },
+    )
+    client.post(
+        edit_contact,
+        data={
+            "place": PLACE_ID,
+            "area_of_responsibility": new_content,
+            "name": contact.name,
+            "email": "mail@mail.integreat",
+            "phone_number": "0123456789",
+            "website": "https://integreat-app.de/",
+            "use_place_opening_hours": True,
+            "opening_hours": "null",
+        },
+    )
+
+    if role in (*PRIV_STAFF_ROLES, MANAGEMENT, EDITOR, AUTHOR):
+        page_translation.refresh_from_db()
+        assert page_translation.creator.username == role.lower()
+        assert new_content in page_translation.content

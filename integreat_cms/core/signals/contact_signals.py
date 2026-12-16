@@ -29,6 +29,7 @@ def contact_save_handler(instance: Contact, **kwargs: Any) -> None:
     :param instance: The page translation that gets saved
     :param \**kwargs: The supplied keyword arguments
     """
+    user = getattr(instance, "_saved_by", None)
     for referrer in instance.referring_objects:
         if getattr(referrer.foreign_object, "archived", False):
             continue
@@ -36,4 +37,9 @@ def contact_save_handler(instance: Contact, **kwargs: Any) -> None:
         referrer.content = clean_content(
             referrer.content, referrer.language.slug, referrer.foreign_object.region_id
         )
-        referrer.save(update_fields=["content"])
+        if user is None:
+            referrer.save(update_fields=["content"])
+        else:
+            # The translation is updated by this user, so attribute the version to them
+            referrer.creator = user
+            referrer.save(update_fields=["content", "creator"])

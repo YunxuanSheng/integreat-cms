@@ -80,6 +80,7 @@ class ContactFormAjaxView(TemplateView, ContactContextMixin):
                 }
             )
 
+        contact_form.instance._saved_by = request.user
         contact = contact_form.save()
 
         return JsonResponse(
